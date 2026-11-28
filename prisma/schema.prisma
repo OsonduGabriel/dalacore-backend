@@ -1,0 +1,173 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum IndicatorType {
+  DOMAIN
+  URL
+  IP
+  HASH
+  CIDR
+}
+
+enum ThreatClassification {
+  BENIGN
+  TRACKER
+  PHISHING
+  C2
+  MALWARE_DISTRIBUTION
+  SUSPICIOUS
+  UNKNOWN
+}
+
+enum ThreatSourceType {
+  THREAT_INTELLIGENCE_FEED
+  VULNERABILITY_DATABASE
+  TAXONOMY
+  OTHER
+}
+
+enum ArtifactChannel {
+  DEVELOPMENT
+  STAGING
+  PRODUCTION
+  BETA
+}
+
+enum ArtifactStatus {
+  DRAFT
+  APPROVED
+  STAGED
+  PRODUCTION
+  ROLLED_BACK
+  RETIRED
+}
+
+model ThreatSource {
+  id                  String                @id @default(uuid()) @db.Uuid
+  key                 String                @unique @db.VarChar(100)
+  name                String                @db.VarChar(200)
+  sourceType          ThreatSourceType
+  baseUrl             String?               @db.Text
+  termsUrl            String?               @db.Text
+  trust               Int                   @default(50)
+  enabled             Boolean               @default(true)
+  lastFetchedAt       DateTime?
+  lastSucceededAt     DateTime?
+  lastFailedAt        DateTime?
+  consecutiveFailures Int                   @default(0)
+  parseFailures       Int                   @default(0)
+  lastIngestionMs     Int?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+  provenances         IndicatorProvenance[]
+
+  @@index([enabled, sourceType])
+}
+
+model ThreatIndicator {
+  id              String                @id @default(uuid()) @db.Uuid
+  indicatorKey    String                @unique @db.VarChar(128)
+  type            IndicatorType
+  value           String                @db.Text
+  canonicalValue  String                @db.Text
+  classification  ThreatClassification
+  confidence      Int                   @default(50)
+  firstSeenAt     DateTime?
+  lastSeenAt      DateTime?
+  expiresAt       DateTime?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  provenances     IndicatorProvenance[]
+
+  @@index([type, classification])
+  @@index([expiresAt])
+}
+
+model IndicatorProvenance {
+  id              String          @id @default(uuid()) @db.Uuid
+  indicatorId     String          @db.Uuid
+  sourceId        String          @db.Uuid
+  sourceRecordId  String?         @db.VarChar(255)
+  sourceUrl       String?         @db.Text
+  sourceConfidence Int?
+  firstObservedAt DateTime?
+  lastObservedAt  DateTime?
+  retrievedAt     DateTime        @default(now())
+  originalRecord  Json?           @db.JsonB
+  indicator       ThreatIndicator @relation(fields: [indicatorId], references: [id], onDelete: Cascade)
+  source          ThreatSource    @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+
+  @@unique([indicatorId, sourceId, sourceRecordId])
+  @@index([sourceId, retrievedAt])
+}
+
+model FeedSnapshot {
+  id              String         @id @default(uuid()) @db.Uuid
+  version         String         @unique @db.VarChar(100)
+  schemaVersion   String         @db.VarChar(50)
+  channel         ArtifactChannel @default(DEVELOPMENT)
+  status          ArtifactStatus @default(DRAFT)
+  builtAt         DateTime       @default(now())
+  recordCount     Int
+  sha256          String         @db.Char(64)
+  signature       String?        @db.Text
+  signingKeyId    String?        @db.VarChar(255)
+  objectKey       String         @unique @db.Text
+  minAppVersion   String?        @db.VarChar(50)
+  maxAppVersion   String?        @db.VarChar(50)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([channel, status, builtAt])
+}
+
+model ModelArtifact {
+  id                    String         @id @default(uuid()) @db.Uuid
+  modelType             String         @db.VarChar(100)
+  version               String         @db.VarChar(100)
+  status                ArtifactStatus @default(DRAFT)
+  channel               ArtifactChannel @default(DEVELOPMENT)
+  artifactType          String         @db.VarChar(100)
+  featureSchemaVersion  String         @db.VarChar(100)
+  minAppVersion         String?        @db.VarChar(50)
+  sha256                String         @db.Char(64)
+  signature             String?        @db.Text
+  signingKeyId          String?        @db.VarChar(255)
+  objectKey             String         @unique @db.Text
+  evaluationSummary     Json?          @db.JsonB
+  evaluationReference   String?        @db.Text
+  rolloutPercentage     Int            @default(0)
+  approvedAt            DateTime?
+  publishedAt           DateTime?
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+
+  @@unique([modelType, version, channel])
+  @@index([modelType, channel, status])
+}
+
+model ConfigurationArtifact {
+  id                 String         @id @default(uuid()) @db.Uuid
+  version            String         @unique @db.VarChar(100)
+  status             ArtifactStatus @default(DRAFT)
+  channel            ArtifactChannel @default(DEVELOPMENT)
+  schemaVersion      String         @db.VarChar(100)
+  minAppVersion      String?        @db.VarChar(50)
+  sha256             String         @db.Char(64)
+  signature          String?        @db.Text
+  signingKeyId       String?        @db.VarChar(255)
+  objectKey          String         @unique @db.Text
+  rolloutPercentage  Int            @default(0)
+  approvedAt         DateTime?
+  publishedAt        DateTime?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  @@index([channel, status])
+}
